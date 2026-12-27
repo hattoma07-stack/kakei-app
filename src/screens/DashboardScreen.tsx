@@ -39,6 +39,16 @@ export default function DashboardScreen({ data }: { data: DataApi }) {
   // period: 'all'（年間）または 'YYYY-MM'
   const [period, setPeriod] = useState<string>('all')
   const [catOpen, setCatOpen] = useState(false)
+  // 費目別の内訳で、中の項目を開いている大分類
+  const [openCatIds, setOpenCatIds] = useState<Set<string>>(new Set())
+  function toggleCatItems(id: string) {
+    setOpenCatIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   const months = fiscalMonths(fy)
   const yms = period === 'all' ? months : [period]
@@ -185,28 +195,51 @@ export default function DashboardScreen({ data }: { data: DataApi }) {
             <p className="py-6 text-center text-sm text-gray-400">この期間の支出データはまだありません</p>
           ) : (
             <div className="mt-3 space-y-2.5">
-            {catTotals.map((c, i) => (
-              <div key={c.id}>
-                <div className="mb-1 flex items-center justify-between text-sm">
-                  <span className="flex items-center gap-1.5 text-gray-700">
-                    <span className="text-base">{c.emoji}</span>
-                    {c.name}
-                  </span>
-                  <span className="tabular font-medium text-gray-800">
-                    {formatYen(c.amount)}
-                    <span className="ml-1 text-xs text-gray-400">
-                      {summary.expense > 0 ? Math.round((c.amount / summary.expense) * 100) : 0}%
+            {catTotals.map((c, i) => {
+              const itemsOpen = openCatIds.has(c.id)
+              return (
+                <div key={c.id}>
+                  {/* タップで中の項目（例: 特別な支出 > 外食）を開閉 */}
+                  <button
+                    onClick={() => toggleCatItems(c.id)}
+                    className="mb-1 flex w-full items-center justify-between text-left text-sm"
+                  >
+                    <span className="flex items-center gap-1.5 text-gray-700">
+                      <span className="text-base">{c.emoji}</span>
+                      {c.name}
+                      <span className={`text-xs text-gray-300 transition-transform ${itemsOpen ? 'rotate-180' : ''}`}>▾</span>
                     </span>
-                  </span>
+                    <span className="tabular font-medium text-gray-800">
+                      {formatYen(c.amount)}
+                      <span className="ml-1 text-xs text-gray-400">
+                        {summary.expense > 0 ? Math.round((c.amount / summary.expense) * 100) : 0}%
+                      </span>
+                    </span>
+                  </button>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${catMax ? (c.amount / catMax) * 100 : 0}%`, backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }}
+                    />
+                  </div>
+                  {itemsOpen && (
+                    <ul className="mt-1.5 space-y-1 border-l-2 border-gray-100 pl-3">
+                      {c.items.map((it) => (
+                        <li key={it.id} className="flex items-center justify-between text-xs text-gray-600">
+                          <span>{it.name}</span>
+                          <span className="tabular">
+                            {formatYen(it.amount)}
+                            <span className="ml-1 text-gray-400">
+                              {c.amount > 0 ? Math.round((it.amount / c.amount) * 100) : 0}%
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: `${catMax ? (c.amount / catMax) * 100 : 0}%`, backgroundColor: CAT_COLORS[i % CAT_COLORS.length] }}
-                  />
-                </div>
-              </div>
-            ))}
+              )
+            })}
             </div>
           ))}
       </div>

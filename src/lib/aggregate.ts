@@ -134,11 +134,18 @@ export function summarizeYear(txs: Tx[], items: Item[], startYm: string = START_
   return fiscalMonths(startYm).map((m) => summarizeMonth(txs, items, m))
 }
 
+export interface ItemTotal {
+  id: string
+  name: string
+  amount: number
+}
+
 export interface CategoryTotal {
   id: string
   emoji: string
   name: string
   amount: number
+  items: ItemTotal[] // 大分類の中の詳細項目（例: 特別な支出 > 外食）。多い順
 }
 
 /** 期間内の支出（敵1〜4）を費目（大分類）別に合計し、多い順に返す */
@@ -152,16 +159,23 @@ export function expenseByCategory(
   const itemMap = new Map(items.map((i) => [i.id, i]))
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const totals = new Map<string, number>()
+  const itemTotals = new Map<string, Map<string, number>>() // categoryId → (itemId → 金額)
   for (const t of txs) {
     if (!ymSet.has(ym(t.date))) continue
     const it = itemMap.get(t.itemId)
     if (!it || !EXPENSE_BUCKETS.includes(it.bucket)) continue
     totals.set(it.categoryId, (totals.get(it.categoryId) ?? 0) + t.amount)
+    const byItem = itemTotals.get(it.categoryId) ?? new Map<string, number>()
+    byItem.set(it.id, (byItem.get(it.id) ?? 0) + t.amount)
+    itemTotals.set(it.categoryId, byItem)
   }
   return [...totals.entries()]
     .map(([id, amount]) => {
       const c = catMap.get(id)
-      return { id, emoji: c?.emoji ?? '', name: c?.name ?? id, amount }
+      const items = [...(itemTotals.get(id) ?? new Map()).entries()]
+        .map(([itemId, amt]) => ({ id: itemId, name: itemMap.get(itemId)?.name ?? itemId, amount: amt }))
+        .sort((a, b) => b.amount - a.amount)
+      return { id, emoji: c?.emoji ?? '', name: c?.name ?? id, amount, items }
     })
     .filter((x) => x.amount > 0)
     .sort((a, b) => b.amount - a.amount)
