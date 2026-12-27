@@ -47,7 +47,9 @@ function todayYmd(): string {
  */
 export function expandRecurring(rules: Recurring[], months: string[], until: string = todayYmd()): Tx[] {
   const out: Tx[] = []
-  for (const rule of rules) {
+  // 同じIDのルールが重複していても1回だけ計上する
+  const unique = [...new Map(rules.map((r) => [r.id, r])).values()]
+  for (const rule of unique) {
     for (const m of months) {
       const amt = recurringAmountFor(rule, m)
       if (amt == null) continue

@@ -130,7 +130,14 @@ function applyOp_(op) {
   if (!id) return false;
   var rowNum = findRowById_(sh, id);
   if (op.action === 'delete') {
-    if (rowNum > 0) sh.deleteRow(rowNum);
+    // 同じIDの行が重複していても全部消す（下から消して行番号のずれを防ぐ）
+    var last = sh.getLastRow();
+    if (last >= 2) {
+      var ids = sh.getRange(2, 1, last - 1, 1).getValues();
+      for (var i = ids.length - 1; i >= 0; i--) {
+        if (String(ids[i][0]) === String(id)) sh.deleteRow(i + 2);
+      }
+    }
     return true;
   }
   var values = buildRow_(def, op.row);
@@ -189,6 +196,8 @@ function doPost(e) {
       var op = ops[i];
       if (applyOp_(op)) done.push(op.opId);
     }
+    // ロック解除前に書き込みを確定させる（次の実行が古い内容を読んで二重登録しないように）
+    SpreadsheetApp.flush();
     return json_({ ok: true, done: done });
   } catch (err) {
     return json_({ error: String(err) });

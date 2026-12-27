@@ -184,7 +184,7 @@ export function applyPending<T extends { id: string }>(
   fromRow: (row: Record<string, unknown>) => T,
 ): T[] {
   const pending = store.getPending().filter((o) => o.kind === kind)
-  if (pending.length === 0) return base
+  // シートに同じIDの行が重複していても1件にまとめる（後の行を優先）
   const map = new Map(base.map((x) => [x.id, x]))
   for (const op of pending) {
     const id = String(op.row.id)

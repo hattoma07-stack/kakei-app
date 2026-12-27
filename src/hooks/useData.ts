@@ -78,10 +78,19 @@ export function useData() {
   }, [])
 
   /** 送信→取得の順で同期。手動ボタン・起動時・復帰時に呼ぶ */
+  // 同期は同時に1つだけ。実行中に呼ばれたら、終わった後にもう1回だけ実行する
+  // （同時に送ると同じ行がシートに二重登録されることがあるため）
+  const syncing = useRef(false)
+  const syncAgain = useRef(false)
   const syncNow = useCallback(
     async (cfgArg?: SyncConfig) => {
+      if (syncing.current) {
+        syncAgain.current = true
+        return
+      }
       const cfg = cfgArg ?? store.getSync()
       if (!cfg) return
+      syncing.current = true
       setSyncStatus('syncing')
       setSyncError(null)
       try {
@@ -95,6 +104,12 @@ export function useData() {
       } catch (e) {
         setSyncError(syncErrorMessage(e))
         setSyncStatus('error')
+      } finally {
+        syncing.current = false
+      }
+      if (syncAgain.current) {
+        syncAgain.current = false
+        await syncNow()
       }
     },
     [doPull, refreshPending],
