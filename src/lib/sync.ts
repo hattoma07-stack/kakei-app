@@ -52,9 +52,26 @@ export function itemToRow(it: Item, cats: Category[]): Record<string, unknown> {
 }
 
 // ── 行 → ドメインオブジェクト復元 ──
+
+// スプレッドシートは "2026-12-27" を日付型に自動変換するため、読み戻すと
+// "2026-12-26T15:00:00.000Z"（日本時間0時をUTCで表した値）になる。
+// 先頭10文字を切り出すと前日になってしまうので、端末のローカル日付に直す。
+function toLocalYmd(v: unknown): string {
+  const s = String(v ?? '')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s
+  const d = new Date(s)
+  if (isNaN(d.getTime())) return s.slice(0, 10)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function toLocalYm(v: unknown): string {
+  const s = String(v ?? '')
+  if (/^\d{4}-\d{2}$/.test(s)) return s
+  return toLocalYmd(s).slice(0, 7)
+}
+
 function rowToTx(r: Record<string, unknown>): Tx {
   return {
-    id: String(r.id), date: String(r.date).slice(0, 10), itemId: String(r.itemId),
+    id: String(r.id), date: toLocalYmd(r.date), itemId: String(r.itemId),
     amount: Number(r.amount) || 0, author: String(r.author),
     memo: r.memo ? String(r.memo) : undefined,
     createdAt: r.createdAt ? String(r.createdAt) : new Date().toISOString(),
@@ -63,8 +80,8 @@ function rowToTx(r: Record<string, unknown>): Tx {
 function rowToRecurring(r: Record<string, unknown>): Recurring {
   return {
     id: String(r.id), itemId: String(r.itemId), amount: Number(r.amount) || 0,
-    day: Number(r.day) || 1, author: String(r.author), startYm: String(r.startYm),
-    endYm: r.endYm ? String(r.endYm) : undefined,
+    day: Number(r.day) || 1, author: String(r.author), startYm: toLocalYm(r.startYm),
+    endYm: r.endYm ? toLocalYm(r.endYm) : undefined,
     active: String(r.active) === '1' || r.active === true,
     skips: r.skips ? String(r.skips).split(',').filter(Boolean) : [],
     memo: r.memo ? String(r.memo) : undefined,
