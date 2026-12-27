@@ -83,7 +83,8 @@ function rowToRecurring(r: Record<string, unknown>): Recurring {
     day: Number(r.day) || 1, author: String(r.author), startYm: toLocalYm(r.startYm),
     endYm: r.endYm ? toLocalYm(r.endYm) : undefined,
     active: String(r.active) === '1' || r.active === true,
-    skips: r.skips ? String(r.skips).split(',').filter(Boolean) : [],
+    // 1か月分だけだとシートが日付に変換して返すため、年月に直す
+    skips: r.skips ? String(r.skips).split(',').filter(Boolean).map(toLocalYm) : [],
     memo: r.memo ? String(r.memo) : undefined,
   }
 }
@@ -138,7 +139,11 @@ export async function pull(cfg: SyncConfig): Promise<PullResult> {
   }
 }
 
-/** 保留キューの操作を送信（Worker 経由。セッションで認証） */
+/**
+ * 保留キューの操作を送信（Worker 経由。セッションで認証）。
+ * GAS が「実際に書き込めた操作ID(done)」を返すので、それだけをキューから消す。
+ * 送れなかった操作や、送信中に新しく積まれた操作はキューに残り、次回また送る。
+ */
 export async function flush(cfg: SyncConfig): Promise<void> {
   const pending = store.getPending()
   if (pending.length === 0) return
@@ -148,24 +153,12 @@ export async function flush(cfg: SyncConfig): Promise<void> {
     body: JSON.stringify({ ops: pending }),
   })
   if (res.status === 401) throw new Error(SESSION_EXPIRED)
-}
-
-/** pull 結果と保留キューを突き合わせ、反映済みの操作をキューから除く */
-export function reconcile(pulled: PullResult): void {
-  const pending = store.getPending()
-  if (pending.length === 0) return
-  const sets = {
-    tx: new Set(pulled.tx.map((t) => t.id)),
-    recurring: new Set(pulled.recurring.map((r) => r.id)),
-    item: new Set(pulled.items.map((i) => i.id)),
-  }
-  const remaining = pending.filter((op) => {
-    const set = op.kind === 'tx' ? sets.tx : op.kind === 'recurring' ? sets.recurring : sets.item
-    const present = set.has(String(op.row.id))
-    // upsert は「まだ無ければ」残す / delete は「まだ有れば」残す
-    return op.action === 'upsert' ? !present : present
-  })
-  store.setPending(remaining)
+  const data = await res.json().catch(() => ({}))
+  if (data && data.error) throw new Error(data.error)
+  const done = new Set<string>(Array.isArray(data?.done) ? data.done.map(String) : [])
+  if (done.size === 0) return
+  // 送信中に積まれた操作を消さないよう、最新のキューから送信済みIDだけを除く
+  store.setPending(store.getPending().filter((op) => !done.has(op.opId)))
 }
 
 /** 保留キューに操作を積む（同じレコードの古い操作は上書き） */

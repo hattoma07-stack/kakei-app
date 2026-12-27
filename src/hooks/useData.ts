@@ -9,7 +9,6 @@ import {
   itemToRow,
   login,
   pull,
-  reconcile,
   recurringToRow,
   rowConverters,
   SESSION_EXPIRED,
@@ -63,8 +62,7 @@ export function useData() {
   // ── サーバーから取得してローカルへ反映（未送信分は保持） ──
   const doPull = useCallback(async (cfg: SyncConfig) => {
     const res = await pull(cfg)
-    // 送信済み（サーバーに反映済み）の保留操作をキューから除く
-    reconcile(res)
+    // 未送信の操作は取得結果の上に重ねる（送信済みかどうかは flush の応答で判定済み）
     const nextTx = applyPending(res.tx, 'tx', rowConverters.rowToTx)
     const nextRec = applyPending(res.recurring, 'recurring', rowConverters.rowToRecurring)
     // 費目マスタ：サーバーが空なら初期シードを維持
